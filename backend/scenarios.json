@@ -1,0 +1,163 @@
+[
+  {
+    "id": "balanced",
+    "name": "Balanced Traffic",
+    "category": "Simulated Input",
+    "description": "Uniform moderate demand across all four approaches with symmetric turning proportions.",
+    "duration_seconds": 300,
+    "seed": 42,
+    "roads": {
+      "North": { "vehicles_per_minute": 14, "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 3 },
+      "South": { "vehicles_per_minute": 14, "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 3 },
+      "East":  { "vehicles_per_minute": 14, "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 3 },
+      "West":  { "vehicles_per_minute": 14, "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 3 }
+    },
+    "signal": {
+      "ns_straight_left_green": 25,
+      "ns_right_green": 12,
+      "ew_straight_left_green": 25,
+      "ew_right_green": 12,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 12, "heavy": 28, "severe": 50 }
+  },
+  {
+    "id": "morning-rush",
+    "name": "Morning Rush",
+    "category": "Simulated Input",
+    "description": "Heavy inbound North and East commuter corridors against lighter cross-traffic with an unadjusted baseline signal.",
+    "duration_seconds": 300,
+    "seed": 101,
+    "roads": {
+      "North": { "vehicles_per_minute": 24, "left_pct": 20, "straight_pct": 55, "right_pct": 25, "discharge_rate": 0.7, "initial_queue": 8 },
+      "South": { "vehicles_per_minute": 16, "left_pct": 20, "straight_pct": 60, "right_pct": 20, "discharge_rate": 0.7, "initial_queue": 4 },
+      "East":  { "vehicles_per_minute": 12, "left_pct": 25, "straight_pct": 55, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 3 },
+      "West":  { "vehicles_per_minute": 10, "left_pct": 25, "straight_pct": 55, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 2 }
+    },
+    "signal": {
+      "ns_straight_left_green": 20,
+      "ns_right_green": 10,
+      "ew_straight_left_green": 28,
+      "ew_right_green": 12,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 12, "heavy": 28, "severe": 50 }
+  },
+  {
+    "id": "evening-rush",
+    "name": "Evening Rush",
+    "category": "Simulated Input",
+    "description": "Elevated East-West outbound corridor volumes with strong right-turn demand from East and West approaches.",
+    "duration_seconds": 300,
+    "seed": 202,
+    "roads": {
+      "North": { "vehicles_per_minute": 12, "left_pct": 25, "straight_pct": 55, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 3 },
+      "South": { "vehicles_per_minute": 11, "left_pct": 25, "straight_pct": 55, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 3 },
+      "East":  { "vehicles_per_minute": 23, "left_pct": 15, "straight_pct": 50, "right_pct": 35, "discharge_rate": 0.7, "initial_queue": 7 },
+      "West":  { "vehicles_per_minute": 22, "left_pct": 20, "straight_pct": 50, "right_pct": 30, "discharge_rate": 0.7, "initial_queue": 6 }
+    },
+    "signal": {
+      "ns_straight_left_green": 28,
+      "ns_right_green": 12,
+      "ew_straight_left_green": 18,
+      "ew_right_green": 10,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 12, "heavy": 28, "severe": 50 }
+  },
+  {
+    "id": "peak-congestion",
+    "name": "Peak-Hour Congestion",
+    "category": "Simulated Input",
+    "description": "Near-saturation multi-directional demand with pre-existing queues across every approach.",
+    "duration_seconds": 300,
+    "seed": 303,
+    "roads": {
+      "North": { "vehicles_per_minute": 24, "left_pct": 20, "straight_pct": 50, "right_pct": 30, "discharge_rate": 0.65, "initial_queue": 10 },
+      "South": { "vehicles_per_minute": 22, "left_pct": 20, "straight_pct": 55, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 9 },
+      "East":  { "vehicles_per_minute": 21, "left_pct": 20, "straight_pct": 50, "right_pct": 30, "discharge_rate": 0.65, "initial_queue": 8 },
+      "West":  { "vehicles_per_minute": 19, "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 8 }
+    },
+    "signal": {
+      "ns_straight_left_green": 22,
+      "ns_right_green": 12,
+      "ew_straight_left_green": 22,
+      "ew_right_green": 12,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 15, "heavy": 35, "severe": 60 }
+  },
+  {
+    "id": "low-traffic",
+    "name": "Low Traffic",
+    "category": "Simulated Input",
+    "description": "Off-peak sparse arrival rates illustrating free-flow clearance with minimal queuing.",
+    "duration_seconds": 300,
+    "seed": 404,
+    "roads": {
+      "North": { "vehicles_per_minute": 6, "left_pct": 25, "straight_pct": 55, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 1 },
+      "South": { "vehicles_per_minute": 5, "left_pct": 20, "straight_pct": 60, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 0 },
+      "East":  { "vehicles_per_minute": 6, "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 1 },
+      "West":  { "vehicles_per_minute": 5, "left_pct": 20, "straight_pct": 60, "right_pct": 20, "discharge_rate": 0.65, "initial_queue": 0 }
+    },
+    "signal": {
+      "ns_straight_left_green": 18,
+      "ns_right_green": 10,
+      "ew_straight_left_green": 18,
+      "ew_right_green": 10,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 10, "heavy": 20, "severe": 35 }
+  },
+  {
+    "id": "uneven-demand",
+    "name": "Uneven Road Demand",
+    "category": "Simulated Input",
+    "description": "Asymmetric arterial corridor where North-South demand is more than triple East-West demand.",
+    "duration_seconds": 300,
+    "seed": 505,
+    "roads": {
+      "North": { "vehicles_per_minute": 26, "left_pct": 15, "straight_pct": 65, "right_pct": 20, "discharge_rate": 0.7, "initial_queue": 9 },
+      "South": { "vehicles_per_minute": 22, "left_pct": 15, "straight_pct": 65, "right_pct": 20, "discharge_rate": 0.7, "initial_queue": 7 },
+      "East":  { "vehicles_per_minute": 7,  "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 1 },
+      "West":  { "vehicles_per_minute": 7,  "left_pct": 25, "straight_pct": 50, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 1 }
+    },
+    "signal": {
+      "ns_straight_left_green": 18,
+      "ns_right_green": 12,
+      "ew_straight_left_green": 28,
+      "ew_right_green": 12,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 12, "heavy": 28, "severe": 50 }
+  },
+  {
+    "id": "custom",
+    "name": "Custom Scenario",
+    "category": "User Configurable",
+    "description": "Starting template for custom demand counts, turning splits, discharge rates, and signal timings.",
+    "duration_seconds": 300,
+    "seed": 77,
+    "roads": {
+      "North": { "vehicles_per_minute": 15, "left_pct": 20, "straight_pct": 55, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 2 },
+      "South": { "vehicles_per_minute": 15, "left_pct": 20, "straight_pct": 55, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 2 },
+      "East":  { "vehicles_per_minute": 15, "left_pct": 20, "straight_pct": 55, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 2 },
+      "West":  { "vehicles_per_minute": 15, "left_pct": 20, "straight_pct": 55, "right_pct": 25, "discharge_rate": 0.65, "initial_queue": 2 }
+    },
+    "signal": {
+      "ns_straight_left_green": 25,
+      "ns_right_green": 12,
+      "ew_straight_left_green": 25,
+      "ew_right_green": 12,
+      "yellow_duration": 3,
+      "all_red_duration": 2
+    },
+    "thresholds": { "moderate": 12, "heavy": 28, "severe": 50 }
+  }
+]
