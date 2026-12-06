@@ -468,34 +468,31 @@ function drawQuadrant(ctx, x0, y0, x1, y1, innerX, innerY, tone) {
   const w = Math.abs(x1 - x0);
   const h = Math.abs(y1 - y0);
 
-  // Lawn base
-  const lawn = ctx.createLinearGradient(x, y, x + w, y + h);
+  // Lawn base (gradient anchored around the visible junction corner)
+  const gx0 = innerX === x + w ? innerX - 420 : innerX;
+  const gy0 = innerY === y + h ? innerY - 420 : innerY;
+  const lawn = ctx.createLinearGradient(gx0, gy0, gx0 + 420, gy0 + 420);
   lawn.addColorStop(0, shade(tone, 10));
   lawn.addColorStop(1, shade(tone, -8));
   ctx.fillStyle = lawn;
-  roundRectPath(ctx, x, y, w, h, 10);
-  ctx.fill();
+  ctx.fillRect(x, y, w, h);
 
-  // Mowing stripes clipped to the lawn
+  // Mowing stripes aligned from the inner corner so they stay consistent at any zoom
   ctx.save();
-  roundRectPath(ctx, x, y, w, h, 10);
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
   ctx.clip();
-  for (let i = 0; i < w; i += 30) {
+  const stripeStart = Math.floor((x - innerX) / 30) * 30 + innerX;
+  for (let sx = stripeStart; sx < x + w; sx += 30) {
     ctx.fillStyle = "rgba(255, 255, 255, 0.055)";
-    ctx.fillRect(x + i, y, 15, h);
+    ctx.fillRect(sx, y, 15, h);
   }
   ctx.restore();
 
   // Rounded inner curb: carve a quarter circle of pavement at the corner nearest the junction
   const radius = 28;
   const quarter = Math.PI / 2;
-  let start = 0;
-  if (innerX > x && innerY > y) start = Math.PI;
-  else if (innerX < x + w && innerY > y) start = -quarter;
-  else if (innerX > x && innerY < y + h) start = quarter;
-  else start = 0;
 
-  // Determine angle window that lies inside the lawn
   let from = 0;
   if (innerX === x + w && innerY === y + h) from = Math.PI;
   else if (innerX === x && innerY === y + h) from = -quarter;
@@ -517,11 +514,10 @@ function drawQuadrant(ctx, x0, y0, x1, y1, innerX, innerY, tone) {
 
   ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
   ctx.lineWidth = 1;
-  roundRectPath(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 9);
-  ctx.stroke();
+  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 }
 
-function drawEnvironment(ctx, width, height) {
+function drawEnvironment(ctx, viewRadius) {
   // Ambient background
   const base = ctx.createLinearGradient(-HALF, -HALF, HALF, HALF);
   base.addColorStop(0, "#F0F3F6");
@@ -529,13 +525,6 @@ function drawEnvironment(ctx, width, height) {
   base.addColorStop(1, COLORS.groundAlt);
   ctx.fillStyle = base;
   ctx.fillRect(-EXT, -EXT, EXT * 2, EXT * 2);
-
-  // Subtle park patches beyond the main blocks
-  ctx.fillStyle = "rgba(176,214,180,0.38)";
-  ctx.beginPath();
-  ctx.arc(-HALF - 60, -HALF + 40, 90, 0, Math.PI * 2);
-  ctx.arc(HALF + 90, HALF - 30, 110, 0, Math.PI * 2);
-  ctx.fill();
 
   // Sidewalk bands flanking the carriageways
   ctx.fillStyle = COLORS.sidewalk;
@@ -560,11 +549,11 @@ function drawEnvironment(ctx, width, height) {
     ctx.stroke();
   }
 
-  // Corner blocks
-  drawQuadrant(ctx, -HALF, -HALF, -88, -88, -88, -88, "#BADEBD");
-  drawQuadrant(ctx, 88, -HALF, HALF, -88, 88, -88, "#C2E3C5");
-  drawQuadrant(ctx, -HALF, 88, -88, HALF, -88, 88, "#B3D7B7");
-  drawQuadrant(ctx, 88, 88, HALF, HALF, 88, 88, "#C7E6C9");
+  // Corner blocks extending seamlessly to canvas boundaries
+  drawQuadrant(ctx, -EXT, -EXT, -88, -88, -88, -88, "#BADEBD");
+  drawQuadrant(ctx, 88, -EXT, EXT, -88, 88, -88, "#C2E3C5");
+  drawQuadrant(ctx, -EXT, 88, -88, EXT, -88, 88, "#B3D7B7");
+  drawQuadrant(ctx, 88, 88, EXT, EXT, 88, 88, "#C7E6C9");
 
   // Carriageways
   const vert = ctx.createLinearGradient(-ROAD_HALF, 0, ROAD_HALF, 0);
@@ -581,41 +570,41 @@ function drawEnvironment(ctx, width, height) {
   ctx.fillStyle = horiz;
   ctx.fillRect(-EXT, -ROAD_HALF, EXT * 2, ROAD_HALF * 2);
 
-  // Asphalt grain
+  // Asphalt grain across the full carriageway extent
   let seed = 91;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 380; i += 1) {
+  for (let i = 0; i < 820; i += 1) {
     const onVertical = rand() > 0.5;
-    const x = onVertical ? (rand() * 2 - 1) * ROAD_HALF : (rand() * 2 - 1) * HALF;
-    const y = onVertical ? (rand() * 2 - 1) * HALF : (rand() * 2 - 1) * ROAD_HALF;
+    const x = onVertical ? (rand() * 2 - 1) * ROAD_HALF : (rand() * 2 - 1) * EXT;
+    const y = onVertical ? (rand() * 2 - 1) * EXT : (rand() * 2 - 1) * ROAD_HALF;
     ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(10,14,20,0.10)";
     ctx.beginPath();
     ctx.arc(x, y, rand() * 1.2 + 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Tire treads
+  // Tire treads extending along all four approaches
   ctx.strokeStyle = "rgba(15,23,32,0.08)";
   ctx.lineWidth = 9;
   ctx.beginPath();
-  ctx.moveTo(OUTER_LANE - 4, -HALF);
+  ctx.moveTo(OUTER_LANE - 4, -EXT);
   ctx.lineTo(OUTER_LANE - 4, -STOP_POS - 12);
-  ctx.moveTo(INNER_LANE + 2, -HALF);
+  ctx.moveTo(INNER_LANE + 2, -EXT);
   ctx.lineTo(INNER_LANE + 2, -STOP_POS - 12);
   ctx.moveTo(-OUTER_LANE + 4, STOP_POS + 12);
-  ctx.lineTo(-OUTER_LANE + 4, HALF);
+  ctx.lineTo(-OUTER_LANE + 4, EXT);
   ctx.moveTo(-INNER_LANE - 2, STOP_POS + 12);
-  ctx.lineTo(-INNER_LANE - 2, HALF);
+  ctx.lineTo(-INNER_LANE - 2, EXT);
   ctx.moveTo(STOP_POS + 12, OUTER_LANE - 4);
-  ctx.lineTo(HALF, OUTER_LANE - 4);
+  ctx.lineTo(EXT, OUTER_LANE - 4);
   ctx.moveTo(STOP_POS + 12, INNER_LANE + 2);
-  ctx.lineTo(HALF, INNER_LANE + 2);
-  ctx.moveTo(-HALF, -OUTER_LANE + 4);
+  ctx.lineTo(EXT, INNER_LANE + 2);
+  ctx.moveTo(-EXT, -OUTER_LANE + 4);
   ctx.lineTo(-STOP_POS - 12, -OUTER_LANE + 4);
-  ctx.moveTo(-HALF, -INNER_LANE - 2);
+  ctx.moveTo(-EXT, -INNER_LANE - 2);
   ctx.lineTo(-STOP_POS - 12, -INNER_LANE - 2);
   ctx.stroke();
 
@@ -624,12 +613,12 @@ function drawEnvironment(ctx, width, height) {
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(-ROAD_HALF, -EXT);
-  ctx.lineTo(-ROAD_HALF, -HALF);
+  ctx.lineTo(-ROAD_HALF, -STOP_POS);
   ctx.moveTo(ROAD_HALF, -EXT);
-  ctx.lineTo(ROAD_HALF, -HALF);
-  ctx.moveTo(-ROAD_HALF, HALF);
+  ctx.lineTo(ROAD_HALF, -STOP_POS);
+  ctx.moveTo(-ROAD_HALF, STOP_POS);
   ctx.lineTo(-ROAD_HALF, EXT);
-  ctx.moveTo(ROAD_HALF, HALF);
+  ctx.moveTo(ROAD_HALF, STOP_POS);
   ctx.lineTo(ROAD_HALF, EXT);
   ctx.stroke();
 
@@ -637,69 +626,69 @@ function drawEnvironment(ctx, width, height) {
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(-ROAD_HALF + 1.5, -EXT);
-  ctx.lineTo(-ROAD_HALF + 1.5, -HALF);
+  ctx.lineTo(-ROAD_HALF + 1.5, -STOP_POS);
   ctx.moveTo(ROAD_HALF - 1.5, -EXT);
-  ctx.lineTo(ROAD_HALF - 1.5, -HALF);
+  ctx.lineTo(ROAD_HALF - 1.5, -STOP_POS);
   ctx.stroke();
 
-  // Edge lines
+  // Edge lines extending continuously to canvas edges
   ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(-ROAD_HALF + 6, -HALF);
+  ctx.moveTo(-ROAD_HALF + 6, -EXT);
   ctx.lineTo(-ROAD_HALF + 6, -STOP_POS - 8);
-  ctx.moveTo(ROAD_HALF - 6, -HALF);
+  ctx.moveTo(ROAD_HALF - 6, -EXT);
   ctx.lineTo(ROAD_HALF - 6, -STOP_POS - 8);
   ctx.moveTo(-ROAD_HALF + 6, STOP_POS + 8);
-  ctx.lineTo(-ROAD_HALF + 6, HALF);
+  ctx.lineTo(-ROAD_HALF + 6, EXT);
   ctx.moveTo(ROAD_HALF - 6, STOP_POS + 8);
-  ctx.lineTo(ROAD_HALF - 6, HALF);
-  ctx.moveTo(-HALF, -ROAD_HALF + 6);
+  ctx.lineTo(ROAD_HALF - 6, EXT);
+  ctx.moveTo(-EXT, -ROAD_HALF + 6);
   ctx.lineTo(-STOP_POS - 8, -ROAD_HALF + 6);
-  ctx.moveTo(-HALF, ROAD_HALF - 6);
+  ctx.moveTo(-EXT, ROAD_HALF - 6);
   ctx.lineTo(-STOP_POS - 8, ROAD_HALF - 6);
   ctx.moveTo(STOP_POS + 8, -ROAD_HALF + 6);
-  ctx.lineTo(HALF, -ROAD_HALF + 6);
+  ctx.lineTo(EXT, -ROAD_HALF + 6);
   ctx.moveTo(STOP_POS + 8, ROAD_HALF - 6);
-  ctx.lineTo(HALF, ROAD_HALF - 6);
+  ctx.lineTo(EXT, ROAD_HALF - 6);
   ctx.stroke();
 
-  // Double yellow medians (outside the junction box)
+  // Double yellow medians extending continuously
   ctx.strokeStyle = "#EAB308";
   ctx.lineWidth = 1.7;
   ctx.beginPath();
-  ctx.moveTo(-2.2, -HALF);
+  ctx.moveTo(-2.2, -EXT);
   ctx.lineTo(-2.2, -STOP_POS);
-  ctx.moveTo(2.2, -HALF);
+  ctx.moveTo(2.2, -EXT);
   ctx.lineTo(2.2, -STOP_POS);
   ctx.moveTo(-2.2, STOP_POS);
-  ctx.lineTo(-2.2, HALF);
+  ctx.lineTo(-2.2, EXT);
   ctx.moveTo(2.2, STOP_POS);
-  ctx.lineTo(2.2, HALF);
-  ctx.moveTo(-HALF, -2.2);
+  ctx.lineTo(2.2, EXT);
+  ctx.moveTo(-EXT, -2.2);
   ctx.lineTo(-STOP_POS, -2.2);
-  ctx.moveTo(-HALF, 2.2);
+  ctx.moveTo(-EXT, 2.2);
   ctx.lineTo(-STOP_POS, 2.2);
   ctx.moveTo(STOP_POS, -2.2);
-  ctx.lineTo(HALF, -2.2);
+  ctx.lineTo(EXT, -2.2);
   ctx.moveTo(STOP_POS, 2.2);
-  ctx.lineTo(HALF, 2.2);
+  ctx.lineTo(EXT, 2.2);
   ctx.stroke();
 
-  // Dashed lane dividers
+  // Dashed lane dividers extending continuously
   ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
   ctx.lineWidth = 1.4;
   ctx.setLineDash([10, 12]);
   ctx.beginPath();
   for (const lane of [-34, 34]) {
-    ctx.moveTo(lane, -HALF);
+    ctx.moveTo(lane, -EXT);
     ctx.lineTo(lane, -STOP_POS);
     ctx.moveTo(lane, STOP_POS);
-    ctx.lineTo(lane, HALF);
-    ctx.moveTo(-HALF, lane);
+    ctx.lineTo(lane, EXT);
+    ctx.moveTo(-EXT, lane);
     ctx.lineTo(-STOP_POS, lane);
     ctx.moveTo(STOP_POS, lane);
-    ctx.lineTo(HALF, lane);
+    ctx.lineTo(EXT, lane);
   }
   ctx.stroke();
   ctx.setLineDash([]);
@@ -773,12 +762,13 @@ function drawEnvironment(ctx, width, height) {
     [-108, -250], [108, 250], [250, -108], [-250, 108],
   ].forEach(([x, y]) => drawStreetLamp(ctx, x, y));
 
-  // Soft ambient vignette
-  const vignette = ctx.createRadialGradient(0, 0, HALF * 0.45, 0, 0, HALF * 1.15);
+  // Soft ambient vignette spanning full canvas without hard box seams
+  const vignetteR = Math.max(HALF, viewRadius || HALF) * 1.18;
+  const vignette = ctx.createRadialGradient(0, 0, vignetteR * 0.35, 0, 0, vignetteR);
   vignette.addColorStop(0, "rgba(16,24,40,0)");
-  vignette.addColorStop(1, "rgba(22,24,29,0.12)");
+  vignette.addColorStop(1, "rgba(22,24,29,0.10)");
   ctx.fillStyle = vignette;
-  ctx.fillRect(-HALF, -HALF, WORLD_SIZE, WORLD_SIZE);
+  ctx.fillRect(-EXT, -EXT, EXT * 2, EXT * 2);
 }
 
 /* ── Component ───────────────────────────────────────────────── */
@@ -791,6 +781,7 @@ export default function TrafficCanvas({
   highlightRoad = null,
   highlightMovement = null,
   heightClass = "h-[520px] lg:h-[600px]",
+  fitMode = "cover",
   bottomOverlay,
 }) {
   const containerRef = useRef(null);
@@ -850,9 +841,18 @@ export default function TrafficCanvas({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
 
-    const baseScale = Math.max(rect.width, rect.height) / WORLD_SIZE;
+    // Compute uniform default zoom from actual canvas dimensions
+    const baseScale =
+      fitMode === "contain"
+        ? Math.min(rect.width / 600, rect.height / 480)
+        : Math.max(rect.width, rect.height) / WORLD_SIZE;
     const scale = baseScale * zoom;
-    const cacheKey = `${pixelWidth}x${pixelHeight}|${zoom}`;
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const viewHalfWidth = rect.width / (2 * scale);
+    const viewHalfHeight = rect.height / (2 * scale);
+    const viewRadius = Math.hypot(viewHalfWidth, viewHalfHeight);
+    const cacheKey = `${pixelWidth}x${pixelHeight}|${zoom}|${fitMode}`;
 
     if (!envCacheRef.current || envCacheRef.current.key !== cacheKey) {
       const offscreen = document.createElement("canvas");
@@ -860,25 +860,25 @@ export default function TrafficCanvas({
       offscreen.height = pixelHeight;
       const offCtx = offscreen.getContext("2d");
       offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      offCtx.translate(rect.width / 2, rect.height / 2);
+      offCtx.translate(centerX, centerY);
       offCtx.scale(scale, scale);
-      drawEnvironment(offCtx, rect.width, rect.height);
+      drawEnvironment(offCtx, viewRadius);
       envCacheRef.current = { key: cacheKey, canvas: offscreen };
     }
 
     ctx.drawImage(envCacheRef.current.canvas, 0, 0, rect.width, rect.height);
 
     ctx.save();
-    ctx.translate(rect.width / 2, rect.height / 2);
+    ctx.translate(centerX, centerY);
     ctx.scale(scale, scale);
 
     // Approach highlights (selection + queue pressure)
     if (currentStep?.road_queues) {
       const approachRects = [
-        [0, -HALF, ROAD_HALF, HALF - STOP_POS],
-        [-ROAD_HALF, STOP_POS, ROAD_HALF, HALF - STOP_POS],
-        [STOP_POS, 0, HALF - STOP_POS, ROAD_HALF],
-        [-HALF, -ROAD_HALF, HALF - STOP_POS, ROAD_HALF],
+        [0, -EXT, ROAD_HALF, EXT - STOP_POS],
+        [-ROAD_HALF, STOP_POS, ROAD_HALF, EXT - STOP_POS],
+        [STOP_POS, 0, EXT - STOP_POS, ROAD_HALF],
+        [-EXT, -ROAD_HALF, EXT - STOP_POS, ROAD_HALF],
       ];
       ROADS.forEach((roadName, idx) => {
         const q = currentStep.road_queues[roadName] || 0;
@@ -998,7 +998,7 @@ export default function TrafficCanvas({
         const speed = 95;
         const vx = endPos.x + Math.cos(endPos.angle) * exitElapsed * speed;
         const vy = endPos.y + Math.sin(endPos.angle) * exitElapsed * speed;
-        if (Math.abs(vx) < HALF + 26 && Math.abs(vy) < HALF + 26) {
+        if (Math.abs(vx) < EXT && Math.abs(vy) < EXT) {
           drawVehicle(ctx, vx, vy, endPos.angle, cv.visual, false);
         }
       }
@@ -1016,13 +1016,16 @@ export default function TrafficCanvas({
     drawSignalHead(ctx, 108, 102, roadSigs.East.straight_left, roadSigs.East.right, "EAST");
     drawSignalHead(ctx, -108, -102, roadSigs.West.straight_left, roadSigs.West.right, "WEST");
 
-    // Queue chips near the road edges
+    // Queue chips near the road edges (clamped cleanly inside visible viewport bounds)
     if (currentStep?.road_queues) {
+      const topY = fitMode === "contain" ? -Math.min(338, Math.max(150, viewHalfHeight - 54)) : -338;
+      const botY = fitMode === "contain" ? Math.min(338, Math.max(140, viewHalfHeight - (bottomOverlay ? 88 : 26))) : 338;
+      const sideX = fitMode === "contain" ? Math.min(330, Math.max(170, viewHalfWidth - 50)) : 330;
       const badges = [
-        { name: "North", x: 40, y: -338, short: "N" },
-        { name: "South", x: -40, y: 338, short: "S" },
-        { name: "East", x: 330, y: 40, short: "E" },
-        { name: "West", x: -330, y: -40, short: "W" },
+        { name: "North", x: fitMode === "contain" ? -40 : 40, y: topY, short: "N" },
+        { name: "South", x: fitMode === "contain" ? 40 : -40, y: botY, short: "S" },
+        { name: "East", x: sideX, y: fitMode === "contain" ? -40 : 40, short: "E" },
+        { name: "West", x: -sideX, y: fitMode === "contain" ? 40 : -40, short: "W" },
       ];
       badges.forEach((b, idx) => {
         const qCount = currentStep.road_queues[b.name] ?? 0;
@@ -1061,6 +1064,8 @@ export default function TrafficCanvas({
     highlightRoad,
     highlightMovement,
     compact,
+    fitMode,
+    bottomOverlay,
     isFullscreen,
     resizeTick,
   ]);

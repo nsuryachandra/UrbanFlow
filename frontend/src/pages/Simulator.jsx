@@ -279,14 +279,14 @@ export default function Simulator() {
   const isCustom = customScenarios.some((s) => s.id === scenarioId);
 
   return (
-    <motion.div {...PAGE_TRANSITION} className="max-w-[1500px] mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <motion.div {...PAGE_TRANSITION} className="max-w-[1420px] mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="uf-kicker uf-kicker--accent">Simulator · one-second timesteps</div>
-          <h1 className="font-display text-[clamp(28px,3.2vw,40px)] leading-[1.04] font-extrabold tracking-[-0.04em] text-[var(--uf-ink)] mt-1">
+          <h1 className="font-display text-[clamp(30px,3.6vw,46px)] leading-[1.02] font-extrabold tracking-[-0.04em] text-[var(--uf-ink)] mt-1.5">
             Tune the junction.
           </h1>
-          <p className="mt-1.5 max-w-[560px] text-[12.5px] leading-relaxed text-[var(--uf-muted)]">
+          <p className="mt-2 max-w-[620px] text-[12.5px] leading-relaxed text-[var(--uf-muted)]">
             {activeScenario?.description ||
               "Adjust demand and green time, then watch every vehicle follow the same matrix."}
           </p>
@@ -302,7 +302,7 @@ export default function Simulator() {
                   const found = allScenarios.find((s) => s.id === e.target.value);
                   if (found) loadScenario(found, true, false);
                 }}
-                className="appearance-none bg-transparent border-0 pr-5 text-[12.5px] font-bold text-[var(--uf-ink)] focus:outline-none cursor-pointer max-w-[210px]"
+                className="appearance-none bg-transparent border-0 pr-5 text-[12.5px] font-bold text-[var(--uf-ink)] focus:outline-none cursor-pointer w-[clamp(220px,24vw,300px)] max-w-full"
                 aria-label="Traffic scenario"
               >
                 {allScenarios.length === 0 && <option value={scenarioId}>{scenarioName}</option>}
@@ -354,14 +354,15 @@ export default function Simulator() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 sm:gap-4 items-start">
-        <div className="xl:col-span-8 min-w-0 space-y-2.5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+        <div className="lg:col-span-7 min-w-0 space-y-2.5">
           <TrafficCanvas
             simulation={simulationResult}
             playbackTime={playbackTime}
             title={scenarioName}
             highlightRoad={highlightRoad}
-            heightClass="h-[min(560px,calc(100vh-300px))] min-h-[380px]"
+            fitMode="contain"
+            heightClass="h-[min(620px,calc(100vh-275px))] min-h-[420px]"
             bottomOverlay={({ toggleFullscreen, isFullscreen }) => (
               <PlaybackDock
                 simulationResult={simulationResult}
@@ -386,7 +387,7 @@ export default function Simulator() {
           />
         </div>
 
-        <div className="xl:col-span-4 min-w-0 space-y-3">
+        <div className="lg:col-span-5 min-w-0 space-y-3">
           <section className="uf-card p-4">
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-[11px] uf-clay flex items-center justify-center text-[var(--uf-accent)]">

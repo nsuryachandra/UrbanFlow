@@ -239,18 +239,29 @@
 }
 
 .uf-btn-primary {
-  color: #fff;
-  background: linear-gradient(180deg, #009486 0%, #006c62 100%);
-  border: 1px solid rgba(0, 92, 83, 0.55);
+  color: #ffffff;
+  background: linear-gradient(180deg, #0a8f82 0%, #00776c 100%);
+  border: 0;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 2px 4px rgba(16, 24, 40, 0.1),
-    0 14px 28px -12px rgba(0, 127, 115, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 74, 67, 0.2),
+    0 8px 18px -8px rgba(0, 119, 108, 0.45);
 }
 
 .uf-btn-primary:hover {
-  background: linear-gradient(180deg, #00a294 0%, #00766b 100%);
+  background: linear-gradient(180deg, #0d9c8e 0%, #008276 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 6px rgba(0, 74, 67, 0.22),
+    0 14px 26px -10px rgba(0, 127, 115, 0.52);
   transform: translateY(-1px);
+}
+
+.uf-btn-primary:active {
+  background: #007267;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 52, 47, 0.22),
+    0 1px 2px rgba(0, 74, 67, 0.16);
 }
 
 .uf-btn-ink {

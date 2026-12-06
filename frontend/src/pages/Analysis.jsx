@@ -31,15 +31,17 @@ import { formatSeconds, ROADS } from "../lib/playback";
 import { MOTION_EASE, PAGE_TRANSITION } from "../lib/motion";
 
 function formatDelta(pct) {
-  if (!pct) return "no change";
-  return pct > 0 ? `+${pct}% better` : `${pct}% worse`;
+  const value = Number(pct);
+  if (!Number.isFinite(value) || value === 0) return "no change";
+  return value > 0 ? `+${value}% better` : `${value}% worse`;
 }
 
 function deltaStyle(pct) {
-  if (pct > 0) {
+  const value = Number(pct);
+  if (Number.isFinite(value) && value > 0) {
     return { background: "var(--uf-accent-mist)", color: "var(--uf-accent)", borderColor: "rgba(0,127,115,0.18)" };
   }
-  if (key.includes("severe")) {
+  if (Number.isFinite(value) && value < 0) {
     return { background: "rgba(239,68,68,0.08)", color: "#DC2626", borderColor: "rgba(239,68,68,0.24)" };
   }
   return { background: "var(--uf-surface-2)", color: "var(--uf-muted)", borderColor: "var(--uf-line)" };
