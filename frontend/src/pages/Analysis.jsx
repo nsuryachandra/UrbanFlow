@@ -18,7 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import { useSimulation } from "../context/SimulationContext";
+import { usePlayback, useSimulation } from "../context/SimulationContext";
 import {
   ComparisonBarChart,
   QueueOverTimeChart,
@@ -95,11 +95,22 @@ function MetricCard({ icon: Icon, kicker, tone = "default", delay = 0, children 
   );
 }
 
+function LivePlayheadChip() {
+  const { playbackTime } = usePlayback();
+  return <span className="uf-chip">playhead {formatSeconds(playbackTime)}</span>;
+}
+
+function LiveQueueChartCard({ steps }) {
+  const { playbackTime } = usePlayback();
+  return <QueueOverTimeChart steps={steps} currentT={playbackTime} />;
+}
+
 export default function Analysis() {
   const {
     scenarioName,
     signal,
     simulationResult,
+    activeRunSource,
     simLoading,
     runSimulation,
     optimizationResult,
@@ -108,7 +119,6 @@ export default function Analysis() {
     optError,
     runOptimization,
     applyRecommendedSignal,
-    playbackTime,
   } = useSimulation();
 
   const [showCandidates, setShowCandidates] = useState(false);
@@ -176,26 +186,27 @@ export default function Analysis() {
     { key: "cycle_duration", label: "Cycle length", unit: "s" },
   ];
 
+  const activeSignal = simulationResult?.config?.signal || signal;
   const timingRows = optimizationResult
     ? [
         {
           label: "N/S straight + left",
-          base: signal.ns_straight_left_green,
+          base: activeSignal.ns_straight_left_green,
           rec: optimizationResult.recommended_signal.ns_straight_left_green,
         },
         {
           label: "N/S protected right",
-          base: signal.ns_right_green,
+          base: activeSignal.ns_right_green,
           rec: optimizationResult.recommended_signal.ns_right_green,
         },
         {
           label: "E/W straight + left",
-          base: signal.ew_straight_left_green,
+          base: activeSignal.ew_straight_left_green,
           rec: optimizationResult.recommended_signal.ew_straight_left_green,
         },
         {
           label: "E/W protected right",
-          base: signal.ew_right_green,
+          base: activeSignal.ew_right_green,
           rec: optimizationResult.recommended_signal.ew_right_green,
         },
       ]
@@ -212,13 +223,18 @@ export default function Analysis() {
     >
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="uf-kicker uf-kicker--accent">Analysis · {scenarioName}</div>
+          <div className="uf-kicker uf-kicker--accent">
+            {activeRunSource?.mode === "historical"
+              ? `Historical Traffic · ${activeRunSource.road} · ${activeRunSource.date}`
+              : `Analysis · ${activeRunSource?.label || scenarioName}`}
+          </div>
           <h1 className="font-display text-[clamp(30px,3.6vw,46px)] leading-[1.02] font-extrabold tracking-[-0.04em] text-[var(--uf-ink)] mt-1.5">
             Read the junction.
           </h1>
           <p className="mt-2 max-w-[620px] text-[12.5px] leading-relaxed text-[var(--uf-muted)]">
-            One simulation, measured honestly. Waiting times, queues and signal trade-offs — all
-            read from the same run, never estimated for display.
+            {activeRunSource?.mode === "historical" && activeRunSource.observation
+              ? `Simulated outputs derived from ${activeRunSource.area} (${activeRunSource.road}, ${activeRunSource.date}; recorded volume ${Math.round(activeRunSource.observation.traffic_volume).toLocaleString()}). Dataset speed and congestion are not substituted for simulated results.`
+              : "One simulation, measured honestly. Waiting times, queues and signal trade-offs — all read from the same run, never estimated for display."}
           </p>
         </div>
 
@@ -757,9 +773,7 @@ export default function Analysis() {
                   Three views of the same run.
                 </h2>
               </div>
-              <span className="uf-chip">
-                playhead {formatSeconds(playbackTime)}
-              </span>
+              <LivePlayheadChip />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -771,7 +785,7 @@ export default function Analysis() {
                   Waiting vehicles per approach
                 </p>
                 <div className="mt-2">
-                  <QueueOverTimeChart steps={steps} currentT={playbackTime} />
+                  <LiveQueueChartCard steps={steps} />
                 </div>
               </div>
 

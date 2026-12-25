@@ -31,7 +31,7 @@ export default function MatrixBracket({
     <div className="inline-flex flex-col gap-2">
       <div className="flex items-center gap-2 px-0.5">
         <span
-          className="w-8 h-8 rounded-[9px] uf-clay flex items-center justify-center font-mono-num text-[10px] font-bold shrink-0"
+          className="min-w-8 h-8 px-1.5 rounded-[9px] uf-clay flex items-center justify-center font-mono-num text-[10px] font-bold shrink-0 whitespace-nowrap"
           style={{ color: TONE_COLOR[highlightTone] || TONE_COLOR.teal }}
         >
           {symbol}

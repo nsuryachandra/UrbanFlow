@@ -7,6 +7,16 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from dataset import (
+    DEFAULT_DIRECTIONAL_DISTRIBUTION,
+    DEFAULT_TURNING_DISTRIBUTION,
+    DatasetUnavailableError,
+    NORMALIZATION_HOURS,
+    get_dataset,
+    get_historical_observation,
+    parse_dataset_csv,
+    resolve_dataset_path,
+)
 from main import app
 from matrices import (
     add_queue_and_arrivals,
@@ -197,3 +207,254 @@ def test_api_endpoints_and_validation_errors():
     )
     assert mat_resp.status_code == 200
     assert mat_resp.json()["scalar_multiplication"]["theoretical_capacity"] == 15.0
+
+
+def test_historical_dataset_loading_and_dependent_options():
+    dataset = get_dataset()
+    assert dataset["total_records"] == 8936
+    assert len(dataset["areas"]) == 8
+
+    opts_resp = client.get("/api/v1/dataset/options")
+    assert opts_resp.status_code == 200
+    opts = opts_resp.json()
+    assert opts["total_records"] == 8936
+    assert opts["selected_area"] in opts["areas"]
+    assert opts["selected_road"] in opts["roads"]
+    assert len(opts["dates"]) > 0
+
+    # Dependent filtering: Indiranagar -> 100 Feet Road, CMH Road
+    ind_resp = client.get("/api/v1/dataset/options", params={"area": "Indiranagar"})
+    assert ind_resp.status_code == 200
+    assert ind_resp.json()["roads"] == ["100 Feet Road", "CMH Road"]
+
+    # Invalid area / road returns 404
+    assert client.get("/api/v1/dataset/options", params={"area": "Unknown Area"}).status_code == 404
+    assert client.get("/api/v1/dataset/options", params={"area": "Indiranagar", "road": "Invalid Road"}).status_code == 404
+    assert client.get(
+        "/api/v1/dataset/observation",
+        params={"area": "Indiranagar", "road": "100 Feet Road", "date": "1999-01-01"},
+    ).status_code == 404
+
+
+def test_historical_normalization_and_simulation_integration():
+    # Inspect actual sample record: Indiranagar / 100 Feet Road / 2022-01-01 (Volume = 50590)
+    obs_resp = client.get(
+        "/api/v1/dataset/observation",
+        params={"area": "Indiranagar", "road": "100 Feet Road", "date": "2022-01-01"},
+    )
+    assert obs_resp.status_code == 200
+    payload = obs_resp.json()
+    obs = payload["observation"]
+    derived = payload["derived_inputs"]
+
+    assert obs["traffic_volume"] == 50590.0
+    expected_hourly = 50590.0 / NORMALIZATION_HOURS
+    expected_total_vpm = expected_hourly / 60.0
+    assert round(sum(DEFAULT_DIRECTIONAL_DISTRIBUTION.values()), 6) == 1.0
+    assert (
+        DEFAULT_TURNING_DISTRIBUTION["left_pct"]
+        + DEFAULT_TURNING_DISTRIBUTION["straight_pct"]
+        + DEFAULT_TURNING_DISTRIBUTION["right_pct"]
+    ) == 100.0
+    assert abs(derived["estimated_hourly_volume"] - round(expected_hourly, 2)) <= 0.02
+    assert abs(sum(r["vehicles_per_minute"] for r in derived["roads"].values()) - expected_total_vpm) <= 0.01
+
+    # Compare low vs high traffic volume records in actual simulation
+    sim_high = client.post(
+        "/api/v1/simulation/run",
+        json={
+            "roads": derived["roads"],
+            "signal": derived["signal"],
+            "duration_seconds": derived["duration_seconds"],
+            "source_mode": "historical",
+            "source_meta": {"area": obs["area"], "road": obs["road"], "date": obs["date"]},
+        },
+    )
+    assert sim_high.status_code == 200
+    high_data = sim_high.json()
+    assert high_data["source_mode"] == "historical"
+    assert high_data["summary"]["conservation_verified"] is True
+
+    # Pick an actual low-volume record dynamically from Electronic City / Hosur Road
+    ec_opts = client.get(
+        "/api/v1/dataset/options",
+        params={"area": "Electronic City", "road": "Hosur Road"},
+    ).json()
+    low_obs = get_historical_observation("Electronic City", "Hosur Road", ec_opts["default_date"])
+    sim_low = client.post(
+        "/api/v1/simulation/run",
+        json={
+            "roads": low_obs["derived_inputs"]["roads"],
+            "signal": low_obs["derived_inputs"]["signal"],
+            "duration_seconds": low_obs["derived_inputs"]["duration_seconds"],
+            "source_mode": "historical",
+        },
+    )
+    assert sim_low.status_code == 200
+    low_data = sim_low.json()
+    assert low_data["summary"]["conservation_verified"] is True
+    assert high_data["summary"]["total_arrivals"] != low_data["summary"]["total_arrivals"]
+
+
+def test_dataset_duplicates_malformed_and_missing_file(tmp_path):
+    # Missing file check
+    with pytest.raises(DatasetUnavailableError):
+        resolve_dataset_path(tmp_path / "missing.csv")
+
+    # Duplicate combination + malformed row handling
+    sample_csv = tmp_path / "sample.csv"
+    sample_csv.write_text(
+        "Date,Area Name,Road/Intersection Name,Traffic Volume,Average Speed,Travel Time Index,Congestion Level,Road Capacity Utilization,Incident Reports,Weather Conditions,Roadwork and Construction Activity,Pedestrian and Cyclist Count\n"
+        "2024-01-01,TestArea,TestRoad,14400,40.0,1.2,55.0,60.0,1,Clear,No,12\n"
+        "2024-01-01,TestArea,TestRoad,28800,25.0,1.8,85.0,90.0,2,Rain,Yes,18\n"
+        "2024-01-02,TestArea,TestRoad,BAD_NUM,30.0,1.5,50.0,50.0,0,Clear,No,10\n",
+        encoding="utf-8",
+    )
+    parsed = parse_dataset_csv(sample_csv)
+    assert parsed["total_records"] == 2
+    assert parsed["malformed_rows_skipped"] == 1
+    matches = parsed["records_by_key"][("TestArea", "TestRoad", "2024-01-01")]
+    assert len(matches) == 2
+    assert matches[0]["traffic_volume"] == 14400.0
+    assert matches[1]["traffic_volume"] == 28800.0
+
+
+def test_optimization_and_comparison_preserve_source_metadata():
+    payload = {
+        "roads": {
+            "North": {"vehicles_per_minute": 24, "left_pct": 25, "straight_pct": 50, "right_pct": 25},
+            "South": {"vehicles_per_minute": 24, "left_pct": 25, "straight_pct": 50, "right_pct": 25},
+            "East": {"vehicles_per_minute": 14, "left_pct": 25, "straight_pct": 50, "right_pct": 25},
+            "West": {"vehicles_per_minute": 14, "left_pct": 25, "straight_pct": 50, "right_pct": 25},
+        },
+        "signal": {"ns_sl": 20, "ns_r": 10, "ew_sl": 20, "ew_r": 10},
+        "duration_seconds": 120,
+        "seed": 42,
+        "source_mode": "historical",
+        "source_meta": {
+            "area": "Indiranagar",
+            "road": "100 Feet Road",
+            "date": "2022-01-01",
+            "traffic_volume": 50590.0,
+        },
+    }
+
+    opt_res = client.post("/api/v1/optimization/run", json={"simulation": payload})
+    assert opt_res.status_code == 200
+    opt_data = opt_res.json()
+
+    comp_res = client.post(
+        "/api/v1/comparison/run",
+        json={
+            "baseline": payload,
+            "recommended_signal": opt_data["recommended_signal"],
+        },
+    )
+    assert comp_res.status_code == 200
+    comp_data = comp_res.json()
+    assert comp_data["baseline"]["source_mode"] == "historical"
+    assert comp_data["baseline"]["source_meta"]["road"] == "100 Feet Road"
+    assert comp_data["recommended"]["source_mode"] == "historical"
+    assert comp_data["recommended"]["source_meta"] == payload["source_meta"]
+
+
+def test_matrix_calculation_validation_and_zero_volumes():
+    valid_props = [
+        [0.0, 0.5, 0.25, 0.25],
+        [0.5, 0.0, 0.25, 0.25],
+        [0.25, 0.25, 0.0, 0.5],
+        [0.25, 0.25, 0.5, 0.0],
+    ]
+    zeros_4x4 = [[0, 0, 0, 0] for _ in range(4)]
+
+    # Valid zero-traffic scenario must succeed
+    zero_res = client.post(
+        "/api/v1/matrices/calculate",
+        json={
+            "volumes": [0, 0, 0, 0],
+            "proportions": valid_props,
+            "queue": zeros_4x4,
+            "arrivals": zeros_4x4,
+            "capacity": zeros_4x4,
+        },
+    )
+    assert zero_res.status_code == 200
+
+    # Negative volumes rejected
+    neg_vol = client.post(
+        "/api/v1/matrices/calculate",
+        json={
+            "volumes": [-5, 10, 10, 10],
+            "proportions": valid_props,
+            "queue": zeros_4x4,
+            "arrivals": zeros_4x4,
+            "capacity": zeros_4x4,
+        },
+    )
+    assert neg_vol.status_code == 422
+
+    # Proportions not summing to 1.0 rejected
+    bad_sum_props = [
+        [0.0, 0.2, 0.2, 0.2],
+        [0.5, 0.0, 0.25, 0.25],
+        [0.25, 0.25, 0.0, 0.5],
+        [0.25, 0.25, 0.5, 0.0],
+    ]
+    bad_sum = client.post(
+        "/api/v1/matrices/calculate",
+        json={
+            "volumes": [10, 10, 10, 10],
+            "proportions": bad_sum_props,
+            "queue": zeros_4x4,
+            "arrivals": zeros_4x4,
+            "capacity": zeros_4x4,
+        },
+    )
+    assert bad_sum.status_code == 422
+
+    # Negative proportions rejected
+    neg_props = [
+        [0.0, -0.1, 0.6, 0.5],
+        [0.5, 0.0, 0.25, 0.25],
+        [0.25, 0.25, 0.0, 0.5],
+        [0.25, 0.25, 0.5, 0.0],
+    ]
+    neg_p = client.post(
+        "/api/v1/matrices/calculate",
+        json={
+            "volumes": [10, 10, 10, 10],
+            "proportions": neg_props,
+            "queue": zeros_4x4,
+            "arrivals": zeros_4x4,
+            "capacity": zeros_4x4,
+        },
+    )
+    assert neg_p.status_code == 422
+
+    # Wrong matrix dimension rejected
+    bad_dim = client.post(
+        "/api/v1/matrices/calculate",
+        json={
+            "volumes": [10, 10, 10, 10],
+            "proportions": valid_props,
+            "queue": [[0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+            "arrivals": zeros_4x4,
+            "capacity": zeros_4x4,
+        },
+    )
+    assert bad_dim.status_code == 422
+
+
+def test_dataset_empty_csv_and_recovery(tmp_path):
+    empty_csv = tmp_path / "empty.csv"
+    empty_csv.write_text(
+        "Date,Area Name,Road/Intersection Name,Traffic Volume,Average Speed,Travel Time Index,Congestion Level,Road Capacity Utilization,Incident Reports,Weather Conditions,Roadwork and Construction Activity,Pedestrian and Cyclist Count\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(DatasetUnavailableError):
+        parse_dataset_csv(empty_csv)
+
+    # Confirm default production dataset recovers and loads normally after error checks
+    opts = client.get("/api/v1/dataset/options")
+    assert opts.status_code == 200
+    assert opts.json()["total_records"] > 0

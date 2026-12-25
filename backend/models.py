@@ -4,6 +4,7 @@ Defines road traffic inputs, signal timing configurations,
 congestion thresholds, and API request/response schemas.
 """
 
+import math
 from typing import Dict, List, Optional
 from pydantic import BaseModel, Field, model_validator
 
@@ -78,6 +79,8 @@ class SimulationRequest(BaseModel):
     thresholds: CongestionThresholds = Field(default_factory=CongestionThresholds)
     scenario_id: Optional[str] = None
     scenario_name: Optional[str] = None
+    source_mode: str = Field(default="manual")
+    source_meta: Optional[Dict] = None
 
     @model_validator(mode="after")
     def check_roads(self) -> "SimulationRequest":
@@ -103,6 +106,15 @@ class MatrixCalculationRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_matrices(self) -> "MatrixCalculationRequest":
+        if not math.isfinite(self.discharge_rate):
+            raise ValueError("discharge_rate must be a finite number.")
+
+        for i, v in enumerate(self.volumes):
+            if not math.isfinite(v):
+                raise ValueError(f"volumes[{i}] must be a finite number.")
+            if v < 0:
+                raise ValueError("volumes cannot contain negative values.")
+
         for name, mat in [
             ("proportions", self.proportions),
             ("queue", self.queue),
@@ -112,8 +124,17 @@ class MatrixCalculationRequest(BaseModel):
             for i, row in enumerate(mat):
                 if len(row) != 4:
                     raise ValueError(f"{name} row {i} must have 4 columns.")
-                if name != "proportions" and any(v < 0 for v in row):
-                    raise ValueError(f"{name} cannot contain negative values.")
+                for v in row:
+                    if not math.isfinite(v):
+                        raise ValueError(f"{name} row {i} contains non-finite values.")
+                    if v < 0:
+                        raise ValueError(f"{name} cannot contain negative values.")
+                    if name == "proportions" and v > 1.0:
+                        raise ValueError("proportions values cannot exceed 1.0.")
+                if name == "proportions" and abs(sum(row) - 1.0) > 0.02:
+                    raise ValueError(
+                        f"proportions row {i} must sum to 1.0 (got {sum(row):.4f})."
+                    )
             if mat[0][0] != 0 or mat[1][1] != 0 or mat[2][2] != 0 or mat[3][3] != 0:
                 raise ValueError(f"{name} diagonal must be 0 (U-turns excluded).")
         return self

@@ -3,21 +3,25 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   ChevronDown,
   ChevronUp,
+  Database,
   Gauge,
+  Info,
   Loader2,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   SkipForward,
+  Sliders,
   Timer,
   Trash2,
 } from "lucide-react";
-import { useSimulation } from "../context/SimulationContext";
+import { usePlayback, useSimulation } from "../context/SimulationContext";
 import TrafficCanvas from "../components/TrafficCanvas";
-import { NumberStepper, SegmentedControl, SoftSlider } from "../components/ui";
+import { CustomSelect, NumberStepper, SegmentedControl, SoftSlider } from "../components/ui";
 import { formatSeconds, ROADS } from "../lib/playback";
 import { MOTION_EASE, MOTION_SPRING, PAGE_TRANSITION } from "../lib/motion";
 
@@ -218,10 +222,175 @@ function LiveStrip({ currentStep, highlightRoad, setHighlightRoad }) {
   );
 }
 
+function SystemStatusStrip({
+  backendStatus,
+  backendError,
+  datasetHealth,
+  datasetError,
+  datasetLoading,
+  onRetry,
+}) {
+  const isOffline = backendStatus === "offline";
+  const isChecking = backendStatus === "checking";
+  const dsReady = !isOffline && datasetHealth?.status === "ready" && !datasetError;
+  const dsChecking = !isOffline && (datasetHealth?.status === "checking" || datasetLoading);
+
+  const backendDot = isOffline
+    ? "bg-[#EF4444]"
+    : isChecking
+    ? "bg-[#F59E0B] animate-pulse"
+    : "bg-[#22C55E]";
+  const backendLabel = isOffline
+    ? "Backend not loaded"
+    : isChecking
+    ? "Checking backend…"
+    : "Backend ready";
+
+  const dsDot = isOffline
+    ? "bg-[#94A3B8]"
+    : dsChecking
+    ? "bg-[#F59E0B] animate-pulse"
+    : dsReady
+    ? "bg-[#22C55E]"
+    : "bg-[#EF4444]";
+  const dsLabel = isOffline
+    ? "Dataset waiting for backend"
+    : dsChecking
+    ? "Checking dataset…"
+    : dsReady
+    ? `Dataset ready (${Number(datasetHealth.records || 0).toLocaleString()} rows)`
+    : "Dataset not loaded";
+
+  const allReady = backendStatus === "online" && dsReady;
+
+  return (
+    <div className="uf-panel px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--uf-ink-soft)]" title={backendError || undefined}>
+          <span className={`w-1.5 h-1.5 rounded-full ${backendDot}`} />
+          <span className={isOffline ? "text-[#DC2626]" : ""}>{backendLabel}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--uf-ink-soft)]" title={datasetError || datasetHealth?.error || undefined}>
+          <span className={`w-1.5 h-1.5 rounded-full ${dsDot}`} />
+          <span className={!isOffline && !dsChecking && !dsReady ? "text-[#DC2626]" : ""}>{dsLabel}</span>
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2">
+        {allReady ? (
+          <span className="font-mono-num text-[10.5px] font-semibold text-[var(--uf-accent)]">
+            All systems ready
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#DC2626] hover:underline"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Retry
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SimulatorViewportColumn({
+  simulationResult,
+  activeRunSource,
+  scenarioName,
+  maxT,
+  highlightRoad,
+  setHighlightRoad,
+  backendStatus,
+  backendError,
+  datasetHealth,
+  datasetError,
+  datasetLoading,
+  checkHealthAndScenarios,
+  retryDatasetLoad,
+}) {
+  const {
+    playbackTime,
+    isPlaying,
+    setIsPlaying,
+    playbackSpeed,
+    setPlaybackSpeed,
+    stepForward,
+    resetPlayback,
+    scrubTo,
+    currentStep,
+  } = usePlayback();
+
+  return (
+    <div className="lg:col-span-7 min-w-0 space-y-2.5">
+      <TrafficCanvas
+        simulation={simulationResult}
+        playbackTime={playbackTime}
+        title={activeRunSource?.mode === "historical" ? `${activeRunSource.road} · ${activeRunSource.date}` : simulationResult?.scenario_name || scenarioName}
+        highlightRoad={highlightRoad}
+        fitMode="contain"
+        heightClass="h-[min(620px,calc(100vh-275px))] min-h-[420px]"
+        bottomOverlay={({ toggleFullscreen, isFullscreen }) => (
+          <PlaybackDock
+            simulationResult={simulationResult}
+            playbackTime={playbackTime}
+            maxT={maxT}
+            isPlaying={isPlaying}
+            setIsPlaying={setIsPlaying}
+            stepForward={stepForward}
+            resetPlayback={resetPlayback}
+            playbackSpeed={playbackSpeed}
+            setPlaybackSpeed={setPlaybackSpeed}
+            scrubTo={scrubTo}
+            isFullscreen={isFullscreen}
+            toggleFullscreen={toggleFullscreen}
+          />
+        )}
+      />
+      <LiveStrip
+        currentStep={currentStep}
+        highlightRoad={highlightRoad}
+        setHighlightRoad={setHighlightRoad}
+      />
+      <SystemStatusStrip
+        backendStatus={backendStatus}
+        backendError={backendError}
+        datasetHealth={datasetHealth}
+        datasetError={datasetError}
+        datasetLoading={datasetLoading}
+        onRetry={() => {
+          checkHealthAndScenarios();
+          if (datasetError) retryDatasetLoad();
+        }}
+      />
+    </div>
+  );
+}
+
 export default function Simulator() {
   const {
+    backendStatus,
+    backendError,
+    datasetHealth,
+    checkHealthAndScenarios,
     allScenarios,
     customScenarios,
+    inputMode,
+    setInputMode,
+    datasetOptions,
+    selectedArea,
+    selectedRoad,
+    selectedDate,
+    selectedRecordIndex,
+    historicalPayload,
+    datasetLoading,
+    datasetError,
+    selectHistoricalArea,
+    selectHistoricalRoad,
+    selectHistoricalDate,
+    retryDatasetLoad,
     scenarioId,
     roads,
     signal,
@@ -234,22 +403,15 @@ export default function Simulator() {
     saveCustomScenario,
     deleteCustomScenario,
     simulationResult,
+    activeRunSource,
     simLoading,
     simError,
     runSimulation,
-    playbackTime,
-    isPlaying,
-    setIsPlaying,
-    playbackSpeed,
-    setPlaybackSpeed,
-    stepForward,
-    resetPlayback,
-    scrubTo,
-    currentStep,
     scenarioName,
   } = useSimulation();
 
   const [moreOpen, setMoreOpen] = useState(false);
+  const [assumptionsOpen, setAssumptionsOpen] = useState(false);
   const [advRoad, setAdvRoad] = useState("North");
   const [presetName, setPresetName] = useState("");
   const [highlightRoad, setHighlightRoad] = useState(null);
@@ -277,6 +439,40 @@ export default function Simulator() {
   const advSum = Number((advCfg.left_pct + advCfg.straight_pct + advCfg.right_pct).toFixed(1));
   const activeScenario = allScenarios.find((s) => s.id === scenarioId);
   const isCustom = customScenarios.some((s) => s.id === scenarioId);
+  const isHistorical = inputMode === "historical";
+  const historicalObs = historicalPayload?.observation;
+  const historicalDerived = historicalPayload?.derived_inputs;
+  const historicalAssumptions = historicalPayload?.assumptions;
+  const canRunHistorical = !isHistorical || (Boolean(historicalObs) && !datasetLoading && !datasetError);
+
+  const scenarioOptions = (
+    allScenarios.length > 0
+      ? allScenarios
+      : [{ id: scenarioId, name: scenarioName, category: "Simulated Input" }]
+  ).map((scenario) => ({
+    value: scenario.id,
+    label: `${scenario.name} (${scenario.category})`,
+  }));
+
+  const areaOptions = (datasetOptions.areas || []).map((area) => ({
+    value: area,
+    label: area,
+  }));
+
+  const roadOptions = (datasetOptions.roads || []).map((road) => ({
+    value: road,
+    label: road,
+  }));
+
+  const dateOptions = (datasetOptions.dates || []).map((dt) => ({
+    value: dt,
+    label: dt,
+  }));
+
+  const duplicateRecordOptions = (historicalPayload?.matching_records || []).map((rec, idx) => ({
+    value: idx,
+    label: `Record #${idx + 1} · Vol ${Math.round(rec.traffic_volume).toLocaleString()} · Speed ${rec.average_speed}`,
+  }));
 
   return (
     <motion.div {...PAGE_TRANSITION} className="max-w-[1420px] mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
@@ -287,54 +483,62 @@ export default function Simulator() {
             Tune the junction.
           </h1>
           <p className="mt-2 max-w-[620px] text-[12.5px] leading-relaxed text-[var(--uf-muted)]">
-            {activeScenario?.description ||
-              "Adjust demand and green time, then watch every vehicle follow the same matrix."}
+            {isHistorical
+              ? "Select a Bengaluru traffic observation to derive four-road arrival demand automatically."
+              : activeScenario?.description ||
+                "Adjust demand and green time, then watch every vehicle follow the same matrix."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="uf-panel flex items-center gap-2 rounded-[13px] px-2.5 py-1.5">
-            <span className="uf-kicker uf-kicker--xs hidden sm:block">Scenario</span>
-            <span className="relative inline-flex items-center">
-              <select
+          {!isHistorical ? (
+            <div className="uf-panel flex items-center gap-2 rounded-[13px] px-2.5 py-1.5">
+              <span className="uf-kicker uf-kicker--xs hidden sm:block">Scenario</span>
+              <CustomSelect
                 value={scenarioId}
-                onChange={(e) => {
-                  const found = allScenarios.find((s) => s.id === e.target.value);
+                options={scenarioOptions}
+                onChange={(val) => {
+                  const found = allScenarios.find((s) => s.id === val);
                   if (found) loadScenario(found, true, false);
                 }}
-                className="appearance-none bg-transparent border-0 pr-5 text-[12.5px] font-bold text-[var(--uf-ink)] focus:outline-none cursor-pointer w-[clamp(220px,24vw,300px)] max-w-full"
-                aria-label="Traffic scenario"
-              >
-                {allScenarios.length === 0 && <option value={scenarioId}>{scenarioName}</option>}
-                {allScenarios.map((scenario) => (
-                  <option key={scenario.id} value={scenario.id}>
-                    {scenario.name} ({scenario.category})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[var(--uf-faint)] pointer-events-none absolute right-0" />
-            </span>
-            {configDirty && (
-              <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md bg-[#F59E0B]/20 text-[#B45309]">
-                edited
+                variant="ghost"
+                ariaLabel="Traffic scenario"
+                className="w-[clamp(220px,24vw,300px)] max-w-full"
+              />
+              {configDirty && (
+                <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md bg-[#F59E0B]/20 text-[#B45309]">
+                  edited
+                </span>
+              )}
+              {isCustom && (
+                <button
+                  type="button"
+                  onClick={() => deleteCustomScenario(scenarioId)}
+                  className="p-1 rounded-md text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
+                  title="Delete saved preset"
+                  aria-label="Delete saved preset"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="uf-panel flex items-center gap-2 rounded-[13px] px-3 py-2">
+              <span className="uf-kicker uf-kicker--xs">Observation</span>
+              <span className="text-[12.5px] font-bold text-[var(--uf-ink)] truncate max-w-[240px]">
+                {historicalObs ? `${historicalObs.road} · ${historicalObs.date}` : "Loading…"}
               </span>
-            )}
-            {isCustom && (
-              <button
-                type="button"
-                onClick={() => deleteCustomScenario(scenarioId)}
-                className="p-1 rounded-md text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
-                title="Delete saved preset"
-                aria-label="Delete saved preset"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+              {configDirty && (
+                <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md bg-[#F59E0B]/20 text-[#B45309]">
+                  ready
+                </span>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
-            disabled={!allTurnsValid || simLoading}
+            disabled={!allTurnsValid || !canRunHistorical || simLoading}
             onClick={() => runSimulation(null, true)}
             className="uf-btn uf-btn-primary uf-btn--lg"
           >
@@ -355,80 +559,264 @@ export default function Simulator() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
-        <div className="lg:col-span-7 min-w-0 space-y-2.5">
-          <TrafficCanvas
-            simulation={simulationResult}
-            playbackTime={playbackTime}
-            title={scenarioName}
-            highlightRoad={highlightRoad}
-            fitMode="contain"
-            heightClass="h-[min(620px,calc(100vh-275px))] min-h-[420px]"
-            bottomOverlay={({ toggleFullscreen, isFullscreen }) => (
-              <PlaybackDock
-                simulationResult={simulationResult}
-                playbackTime={playbackTime}
-                maxT={maxT}
-                isPlaying={isPlaying}
-                setIsPlaying={setIsPlaying}
-                stepForward={stepForward}
-                resetPlayback={resetPlayback}
-                playbackSpeed={playbackSpeed}
-                setPlaybackSpeed={setPlaybackSpeed}
-                scrubTo={scrubTo}
-                isFullscreen={isFullscreen}
-                toggleFullscreen={toggleFullscreen}
-              />
-            )}
-          />
-          <LiveStrip
-            currentStep={currentStep}
-            highlightRoad={highlightRoad}
-            setHighlightRoad={setHighlightRoad}
-          />
-        </div>
+        <SimulatorViewportColumn
+          simulationResult={simulationResult}
+          activeRunSource={activeRunSource}
+          scenarioName={scenarioName}
+          maxT={maxT}
+          highlightRoad={highlightRoad}
+          setHighlightRoad={setHighlightRoad}
+          backendStatus={backendStatus}
+          backendError={backendError}
+          datasetHealth={datasetHealth}
+          datasetError={datasetError}
+          datasetLoading={datasetLoading}
+          checkHealthAndScenarios={checkHealthAndScenarios}
+          retryDatasetLoad={retryDatasetLoad}
+        />
 
         <div className="lg:col-span-5 min-w-0 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <SegmentedControl
+              options={[
+                { value: "manual", label: "Manual Simulation", icon: <Sliders className="w-3.5 h-3.5" /> },
+                { value: "historical", label: "Historical Traffic", icon: <Database className="w-3.5 h-3.5" /> },
+              ]}
+              value={inputMode}
+              onChange={setInputMode}
+              layoutId="sim-input-mode"
+              className="w-full justify-between"
+            />
+          </div>
+
           <section className="uf-card p-4">
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-[11px] uf-clay flex items-center justify-center text-[var(--uf-accent)]">
-                <Gauge className="w-4 h-4" />
+                {isHistorical ? <Database className="w-4 h-4" /> : <Gauge className="w-4 h-4" />}
               </span>
               <div className="min-w-0">
-                <div className="uf-kicker uf-kicker--xs">Demand</div>
+                <div className="uf-kicker uf-kicker--xs">
+                  {isHistorical ? "Historical observation" : "Demand"}
+                </div>
                 <h2 className="font-display text-[15.5px] font-bold tracking-[-0.02em] text-[var(--uf-ink)]">
-                  Traffic density
+                  {isHistorical ? "Bengaluru dataset" : "Traffic density"}
                 </h2>
               </div>
-              <span className="uf-chip ml-auto">veh/min</span>
+              <span className="uf-chip ml-auto">
+                {isHistorical
+                  ? historicalDerived
+                    ? `${historicalDerived.per_road_vehicles_per_minute} veh/min/road`
+                    : "CSV"
+                  : "veh/min"}
+              </span>
             </div>
 
-            <div className="mt-3.5 space-y-3">
-              {ROADS.map((road) => (
-                <div key={road}>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--uf-ink-soft)]">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full"
-                        style={{ backgroundColor: ROAD_TONE[road] }}
-                      />
-                      {road}
-                    </span>
-                    <span className="font-mono-num text-[11px] font-semibold text-[var(--uf-ink)]">
-                      {roads[road].vehicles_per_minute}
-                    </span>
+            {!isHistorical ? (
+              <div className="mt-3.5 space-y-3">
+                {ROADS.map((road) => (
+                  <div key={road}>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--uf-ink-soft)]">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ backgroundColor: ROAD_TONE[road] }}
+                        />
+                        {road}
+                      </span>
+                      <span className="font-mono-num text-[11px] font-semibold text-[var(--uf-ink)]">
+                        {roads[road].vehicles_per_minute}
+                      </span>
+                    </div>
+                    <SoftSlider
+                      value={Math.min(50, roads[road].vehicles_per_minute)}
+                      min={0}
+                      max={50}
+                      step={1}
+                      accent={ROAD_TONE[road]}
+                      label={`${road} vehicles per minute`}
+                      onChange={(value) => updateRoad(road, { vehicles_per_minute: value })}
+                    />
                   </div>
-                  <SoftSlider
-                    value={Math.min(50, roads[road].vehicles_per_minute)}
-                    min={0}
-                    max={50}
-                    step={1}
-                    accent={ROAD_TONE[road]}
-                    label={`${road} vehicles per minute`}
-                    onChange={(value) => updateRoad(road, { vehicles_per_minute: value })}
-                  />
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3.5 space-y-3">
+                {datasetError ? (
+                  <div className="rounded-[12px] border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-[11.5px] text-[#DC2626] space-y-2">
+                    <div className="font-semibold">{datasetError}</div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={retryDatasetLoad}
+                        className="uf-btn uf-btn-ghost px-2.5 py-1 text-[11px]"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Retry dataset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInputMode("manual")}
+                        className="text-[11px] font-semibold underline"
+                      >
+                        Use Manual Simulation
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="block">
+                        <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">Area</span>
+                        <CustomSelect
+                          value={selectedArea}
+                          options={areaOptions}
+                          disabled={datasetLoading || !areaOptions.length}
+                          onChange={selectHistoricalArea}
+                          ariaLabel="Dataset area"
+                          className="mt-1"
+                        />
+                      </div>
+
+                      <div className="block">
+                        <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">
+                          Road / Intersection
+                        </span>
+                        <CustomSelect
+                          value={selectedRoad}
+                          options={roadOptions}
+                          disabled={datasetLoading || !roadOptions.length}
+                          onChange={selectHistoricalRoad}
+                          ariaLabel="Dataset road or intersection"
+                          className="mt-1"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                      <div className="block sm:col-span-2">
+                        <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">
+                          Observation Date ({datasetOptions.dates?.length || 0} available)
+                        </span>
+                        <CustomSelect
+                          value={selectedDate}
+                          options={dateOptions}
+                          disabled={datasetLoading || !dateOptions.length}
+                          onChange={(dt) => selectHistoricalDate(dt, 0)}
+                          mono
+                          ariaLabel="Observation date"
+                          className="mt-1"
+                        />
+                      </div>
+                    </div>
+
+                    {historicalObs?.duplicate_count > 1 && (
+                      <div className="block">
+                        <span className="text-[9.5px] font-semibold text-[#B45309]">
+                          Multiple records on {selectedDate} ({historicalObs.duplicate_count} entries)
+                        </span>
+                        <CustomSelect
+                          value={selectedRecordIndex}
+                          options={duplicateRecordOptions}
+                          disabled={datasetLoading}
+                          onChange={(idx) => selectHistoricalDate(selectedDate, Number(idx))}
+                          mono
+                          ariaLabel="Matching observation record"
+                          className="mt-1"
+                        />
+                      </div>
+                    )}
+
+                    {datasetLoading && !historicalObs ? (
+                      <div className="py-4 text-center text-[11.5px] text-[var(--uf-muted)]">
+                        Loading observation…
+                      </div>
+                    ) : (
+                      historicalObs && (
+                        <div className="rounded-[13px] uf-inset p-3 space-y-2.5">
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="font-semibold text-[var(--uf-ink-soft)]">
+                              Source: {historicalAssumptions?.source_label || "Bengaluru Traffic Dataset"}
+                            </span>
+                            <span className="font-mono-num text-[var(--uf-muted)]">
+                              {historicalObs.date}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 text-[11px]">
+                            <div>
+                              <div className="text-[9.5px] text-[var(--uf-faint)]">Traffic Volume</div>
+                              <div className="font-mono-num font-bold text-[var(--uf-ink)]">
+                                {Math.round(historicalObs.traffic_volume).toLocaleString()}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9.5px] text-[var(--uf-faint)]">Avg Speed</div>
+                              <div className="font-mono-num font-bold text-[var(--uf-ink)]">
+                                {historicalObs.average_speed}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9.5px] text-[var(--uf-faint)]">Congestion</div>
+                              <div className="font-mono-num font-bold text-[var(--uf-ink)]">
+                                {historicalObs.congestion_level}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9.5px] text-[var(--uf-faint)]">Travel Time Idx</div>
+                              <div className="font-mono-num font-semibold text-[var(--uf-ink-soft)]">
+                                {historicalObs.travel_time_index}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9.5px] text-[var(--uf-faint)]">Capacity Util.</div>
+                              <div className="font-mono-num font-semibold text-[var(--uf-ink-soft)]">
+                                {historicalObs.road_capacity_utilization}%
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9.5px] text-[var(--uf-faint)]">Est. Total/min</div>
+                              <div className="font-mono-num font-semibold text-[var(--uf-accent)]">
+                                {historicalDerived?.estimated_vehicles_per_minute}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[rgba(22,24,29,0.08)] text-[10px] text-[var(--uf-muted)]">
+                            <span className="uf-chip py-0.5 px-2 text-[10px]">
+                              Weather: {historicalObs.weather_conditions}
+                            </span>
+                            <span className="uf-chip py-0.5 px-2 text-[10px]">
+                              Incidents: {historicalObs.incident_reports}
+                            </span>
+                          </div>
+
+                          <div className="pt-1 border-t border-[rgba(22,24,29,0.08)]">
+                            <button
+                              type="button"
+                              onClick={() => setAssumptionsOpen((v) => !v)}
+                              className="flex items-start gap-1.5 text-left text-[10.5px] text-[var(--uf-muted)] hover:text-[var(--uf-ink)]"
+                            >
+                              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--uf-accent)]" />
+                              <span>
+                                Traffic demand is estimated from the selected dataset record using assumed directional and turning proportions.
+                              </span>
+                            </button>
+                            {assumptionsOpen && historicalAssumptions && (
+                              <div className="mt-2 rounded-[9px] bg-white/80 p-2 text-[10px] leading-relaxed text-[var(--uf-muted)] space-y-1">
+                                <div>{historicalAssumptions.normalization_formula}</div>
+                                <div className="font-mono-num">
+                                  Directional: N 25% · S 25% · E 25% · W 25% | Turns: L 25% · S 50% · R 25%
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="uf-card p-4">
@@ -513,7 +901,7 @@ export default function Simulator() {
               className="mt-3.5 w-full flex items-center justify-between gap-2 pt-3 border-t border-[var(--uf-line)] text-[11.5px] font-semibold text-[var(--uf-muted)] hover:text-[var(--uf-ink)] transition-colors"
               aria-expanded={moreOpen}
             >
-              <span>Turning splits, clearance & presets</span>
+              <span>{isHistorical ? "Clearance & simulation length" : "Turning splits, clearance & presets"}</span>
               {moreOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
 
@@ -530,92 +918,96 @@ export default function Simulator() {
                   className="overflow-hidden"
                 >
                   <div className="pt-3 space-y-3.5">
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="uf-kicker uf-kicker--xs">Turning splits · {advRoad}</span>
-                        <span
-                          className={`font-mono-num text-[10.5px] font-semibold ${
-                            Math.abs(advSum - 100) <= 0.1 ? "text-[var(--uf-accent)]" : "text-[#DC2626]"
-                          }`}
-                        >
-                          {advSum}%
-                        </span>
-                      </div>
-                      <SegmentedControl
-                        options={ROADS.map((road) => ({ value: road, label: road }))}
-                        value={advRoad}
-                        onChange={setAdvRoad}
-                        layoutId="sim-adv-road"
-                        className="w-full justify-between"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { key: "left_pct", label: "Left %" },
-                        { key: "straight_pct", label: "Straight %" },
-                        { key: "right_pct", label: "Right %" },
-                      ].map((turn) => (
-                        <div key={turn.key}>
-                          <div className="text-[9.5px] font-semibold text-[var(--uf-faint)] mb-1">
-                            {turn.label}
+                    {!isHistorical && (
+                      <>
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="uf-kicker uf-kicker--xs">Turning splits · {advRoad}</span>
+                            <span
+                              className={`font-mono-num text-[10.5px] font-semibold ${
+                                Math.abs(advSum - 100) <= 0.1 ? "text-[var(--uf-accent)]" : "text-[#DC2626]"
+                              }`}
+                            >
+                              {advSum}%
+                            </span>
                           </div>
-                          <NumberStepper
-                            value={advCfg[turn.key]}
-                            min={0}
-                            max={100}
-                            step={1}
-                            width="w-9"
-                            ariaLabel={`${advRoad} ${turn.label}`}
-                            onChange={(value) => updateRoad(advRoad, { [turn.key]: value })}
+                          <SegmentedControl
+                            options={ROADS.map((road) => ({ value: road, label: road }))}
+                            value={advRoad}
+                            onChange={setAdvRoad}
+                            layoutId="sim-adv-road"
+                            className="w-full justify-between"
                           />
                         </div>
-                      ))}
-                    </div>
 
-                    {Math.abs(advSum - 100) > 0.1 && (
-                      <div className="text-[10.5px] font-medium text-[#DC2626]">
-                        Turning splits total {advSum}% — adjust to exactly 100% before running.
-                      </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { key: "left_pct", label: "Left %" },
+                            { key: "straight_pct", label: "Straight %" },
+                            { key: "right_pct", label: "Right %" },
+                          ].map((turn) => (
+                            <div key={turn.key}>
+                              <div className="text-[9.5px] font-semibold text-[var(--uf-faint)] mb-1">
+                                {turn.label}
+                              </div>
+                              <NumberStepper
+                                value={advCfg[turn.key]}
+                                min={0}
+                                max={100}
+                                step={1}
+                                width="w-9"
+                                ariaLabel={`${advRoad} ${turn.label}`}
+                                onChange={(value) => updateRoad(advRoad, { [turn.key]: value })}
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                        {Math.abs(advSum - 100) > 0.1 && (
+                          <div className="text-[10.5px] font-medium text-[#DC2626]">
+                            Turning splits total {advSum}% — adjust to exactly 100% before running.
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block">
+                            <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">
+                              Discharge (veh/s)
+                            </span>
+                            <input
+                              type="number"
+                              step={0.05}
+                              min={0.1}
+                              max={3}
+                              value={advCfg.discharge_rate}
+                              onChange={(e) =>
+                                updateRoad(advRoad, {
+                                  discharge_rate: Math.max(0.1, Math.min(3, Number(e.target.value))),
+                                })
+                              }
+                              className="uf-field mt-1 font-mono-num text-[11.5px]"
+                              aria-label={`${advRoad} discharge rate`}
+                            />
+                          </label>
+                          <div>
+                            <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">
+                              Initial queue
+                            </span>
+                            <div className="mt-1">
+                              <NumberStepper
+                                value={advCfg.initial_queue}
+                                min={0}
+                                max={200}
+                                step={1}
+                                width="w-10"
+                                ariaLabel={`${advRoad} initial queue`}
+                                onChange={(value) => updateRoad(advRoad, { initial_queue: value })}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </>
                     )}
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="block">
-                        <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">
-                          Discharge (veh/s)
-                        </span>
-                        <input
-                          type="number"
-                          step={0.05}
-                          min={0.1}
-                          max={3}
-                          value={advCfg.discharge_rate}
-                          onChange={(e) =>
-                            updateRoad(advRoad, {
-                              discharge_rate: Math.max(0.1, Math.min(3, Number(e.target.value))),
-                            })
-                          }
-                          className="uf-field mt-1 font-mono-num text-[11.5px]"
-                          aria-label={`${advRoad} discharge rate`}
-                        />
-                      </label>
-                      <div>
-                        <span className="text-[9.5px] font-semibold text-[var(--uf-faint)]">
-                          Initial queue
-                        </span>
-                        <div className="mt-1">
-                          <NumberStepper
-                            value={advCfg.initial_queue}
-                            min={0}
-                            max={200}
-                            step={1}
-                            width="w-10"
-                            ariaLabel={`${advRoad} initial queue`}
-                            onChange={(value) => updateRoad(advRoad, { initial_queue: value })}
-                          />
-                        </div>
-                      </div>
-                    </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div>
@@ -665,35 +1057,37 @@ export default function Simulator() {
                       />
                     </div>
 
-                    <div className="pt-1">
-                      <div className="text-[9.5px] font-semibold text-[var(--uf-faint)] mb-1">
-                        Save as preset
+                    {!isHistorical && (
+                      <div className="pt-1">
+                        <div className="text-[9.5px] font-semibold text-[var(--uf-faint)] mb-1">
+                          Save as preset
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="Preset name"
+                            value={presetName}
+                            onChange={(e) => setPresetName(e.target.value)}
+                            className="uf-field flex-1"
+                          />
+                          <button
+                            type="button"
+                            disabled={!presetName.trim()}
+                            onClick={() => {
+                              saveCustomScenario(presetName);
+                              setPresetName("");
+                            }}
+                            className="uf-btn uf-btn-ink px-3 py-2 text-[11px]"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Save
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-[9.5px] text-[var(--uf-faint)]">
+                          Presets stay in this browser.
+                        </p>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          placeholder="Preset name"
-                          value={presetName}
-                          onChange={(e) => setPresetName(e.target.value)}
-                          className="uf-field flex-1"
-                        />
-                        <button
-                          type="button"
-                          disabled={!presetName.trim()}
-                          onClick={() => {
-                            saveCustomScenario(presetName);
-                            setPresetName("");
-                          }}
-                          className="uf-btn uf-btn-ink px-3 py-2 text-[11px]"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Save
-                        </button>
-                      </div>
-                      <p className="mt-1.5 text-[9.5px] text-[var(--uf-faint)]">
-                        Presets stay in this browser.
-                      </p>
-                    </div>
+                    )}
                   </div>
                 </motion.div>
               )}

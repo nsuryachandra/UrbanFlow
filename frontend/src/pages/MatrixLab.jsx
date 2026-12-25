@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Activity, ArrowRight, Calculator, Loader2, Play } from "lucide-react";
-import { useSimulation } from "../context/SimulationContext";
+import { usePlayback, useSimulation } from "../context/SimulationContext";
 import MatrixBracket from "../components/MatrixBracket";
 import TrafficCanvas from "../components/TrafficCanvas";
 import { SegmentedControl, SoftSlider } from "../components/ui";
@@ -91,13 +91,13 @@ function StatTile({ label, value, accent = false }) {
 export default function MatrixLab() {
   const {
     simulationResult,
+    activeRunSource,
     simLoading,
     runSimulation,
-    playbackTime,
-    scrubTo,
     signal,
     roads,
   } = useSimulation();
+  const { playbackTime, scrubTo } = usePlayback();
 
   const [activeConcept, setActiveConcept] = useState("addition");
   const [selectedCell, setSelectedCell] = useState([0, 1]);
@@ -133,12 +133,14 @@ export default function MatrixLab() {
   const [manualGreen, setManualGreen] = useState(25);
   const [manualResult, setManualResult] = useState(null);
   const [manualError, setManualError] = useState(null);
+  const manualReqSeqRef = useRef(0);
 
   const steps = simulationResult?.steps || [];
   const selectedT = Math.min(Math.max(0, Math.floor(playbackTime)), Math.max(0, steps.length - 1));
   const step = steps[selectedT] || null;
 
   const runManualCalculation = async () => {
+    const reqId = ++manualReqSeqRef.current;
     setManualError(null);
     try {
       const result = await api.calculateMatrices({
@@ -150,8 +152,10 @@ export default function MatrixLab() {
         discharge_rate: manualRate,
         green_duration: manualGreen,
       });
+      if (reqId !== manualReqSeqRef.current) return;
       setManualResult(result);
     } catch (error) {
+      if (reqId !== manualReqSeqRef.current) return;
       setManualError(error.message);
     }
   };
@@ -207,7 +211,11 @@ export default function MatrixLab() {
     <motion.div {...PAGE_TRANSITION} className="max-w-[1420px] mx-auto px-4 sm:px-6 py-7 space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="uf-kicker uf-kicker--accent">Matrix Lab · NumPy 4×4 operations</div>
+          <div className="uf-kicker uf-kicker--accent">
+            {activeRunSource?.mode === "historical"
+              ? `Matrix Lab · Historical Traffic · ${activeRunSource.road} · ${activeRunSource.date}`
+              : "Matrix Lab · NumPy 4×4 operations"}
+          </div>
           <h1 className="font-display text-[clamp(30px,3.6vw,46px)] leading-[1.02] font-extrabold tracking-[-0.04em] text-[var(--uf-ink)] mt-1.5">
             See the arithmetic.
           </h1>
@@ -382,11 +390,13 @@ export default function MatrixLab() {
             ) : (
               <div className="mt-5 grid sm:grid-cols-2 gap-2.5">
                 {ROADS.map((road) => {
-                  const rate = roads[road].discharge_rate;
+                  const simRoads = simulationResult?.config?.roads || roads;
+                  const simSignal = simulationResult?.config?.signal || signal;
+                  const rate = simRoads[road].discharge_rate;
                   const green =
                     road === "North" || road === "South"
-                      ? signal.ns_straight_left_green
-                      : signal.ew_straight_left_green;
+                      ? simSignal.ns_straight_left_green
+                      : simSignal.ew_straight_left_green;
                   return (
                     <div
                       key={road}

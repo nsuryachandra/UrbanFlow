@@ -47,9 +47,6 @@ async function request(path, options = {}) {
 export const api = {
   health: () => request("/health", { timeoutMs: 4000 }),
   getScenarios: () => request("/scenarios"),
-  getScenario: (id) => request(`/scenarios/${encodeURIComponent(id)}`),
-  validateTraffic: (payload) =>
-    request("/traffic/validate", { method: "POST", body: JSON.stringify(payload) }),
   calculateMatrices: (payload) =>
     request("/matrices/calculate", { method: "POST", body: JSON.stringify(payload) }),
   runSimulation: (payload) =>
@@ -58,4 +55,20 @@ export const api = {
     request("/optimization/run", { method: "POST", body: JSON.stringify(payload), timeoutMs: 45000 }),
   runComparison: (payload) =>
     request("/comparison/run", { method: "POST", body: JSON.stringify(payload), timeoutMs: 30000 }),
+  getDatasetOptions: ({ area, road } = {}) => {
+    const params = new URLSearchParams();
+    if (area) params.set("area", area);
+    if (road) params.set("road", road);
+    const qs = params.toString();
+    return request(`/dataset/options${qs ? `?${qs}` : ""}`);
+  },
+  getDatasetObservation: ({ area, road, date, recordIndex = 0 }) => {
+    const params = new URLSearchParams({
+      area,
+      road,
+      date,
+      record_index: String(recordIndex),
+    });
+    return request(`/dataset/observation?${params.toString()}`);
+  },
 };

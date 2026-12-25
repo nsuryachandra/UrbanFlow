@@ -872,6 +872,10 @@ export default function TrafficCanvas({
     ctx.translate(centerX, centerY);
     ctx.scale(scale, scale);
 
+    const simThresholds = simulation?.config?.thresholds;
+    const warnThresh = simThresholds?.moderate ?? 12;
+    const heavyThresh = simThresholds?.heavy ?? 28;
+
     // Approach highlights (selection + queue pressure)
     if (currentStep?.road_queues) {
       const approachRects = [
@@ -889,10 +893,10 @@ export default function TrafficCanvas({
           ctx.strokeStyle = "rgba(0,127,115,0.55)";
           ctx.lineWidth = 2;
           ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-        } else if (q >= 22) {
+        } else if (q >= heavyThresh) {
           ctx.fillStyle = "rgba(239,68,68,0.12)";
           ctx.fillRect(...approachRects[idx]);
-        } else if (q >= 12) {
+        } else if (q >= warnThresh) {
           ctx.fillStyle = "rgba(245,158,11,0.12)";
           ctx.fillRect(...approachRects[idx]);
         }
@@ -1030,7 +1034,7 @@ export default function TrafficCanvas({
       badges.forEach((b, idx) => {
         const qCount = currentStep.road_queues[b.name] ?? 0;
         const active = highlightRoad === idx;
-        const tone = qCount >= 22 ? COLORS.red : qCount >= 12 ? COLORS.amber : COLORS.green;
+        const tone = qCount >= heavyThresh ? COLORS.red : qCount >= warnThresh ? COLORS.amber : COLORS.green;
         ctx.save();
         ctx.fillStyle = active ? "rgba(0,127,115,0.94)" : "rgba(255,255,255,0.94)";
         roundRectPath(ctx, b.x - 32, b.y - 11, 64, 22, 7);
@@ -1057,6 +1061,7 @@ export default function TrafficCanvas({
 
     ctx.restore();
   }, [
+    simulation,
     vehicleIndex,
     playbackTime,
     currentStep,

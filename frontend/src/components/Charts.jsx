@@ -196,12 +196,15 @@ export function ComparisonBarChart({ baselineSummary, recommendedSummary }) {
     return <EmptyChart message="Find better signal timings to compare two configurations." />;
   }
 
-  const data = [
+  const timeData = [
     {
-      metric: "Avg wait",
+      metric: "Avg wait (s)",
       Baseline: baselineSummary.avg_waiting_time,
       Recommended: recommendedSummary.avg_waiting_time,
     },
+  ];
+
+  const vehicleData = [
     {
       metric: "Waiting",
       Baseline: baselineSummary.remaining_vehicles,
@@ -215,21 +218,59 @@ export function ComparisonBarChart({ baselineSummary, recommendedSummary }) {
   ];
 
   return (
-    <div className="h-[248px] w-full min-w-0">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} barGap={4}>
-          <CartesianGrid vertical={false} stroke="rgba(22,24,29,0.07)" strokeDasharray="2 6" />
-          <XAxis dataKey="metric" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} />
-          <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={34} />
-          <Tooltip
-            cursor={{ fill: "rgba(0,127,115,0.06)" }}
-            content={<ChartTooltip />}
-          />
-          <Legend content={<ChartLegend />} />
-          <Bar dataKey="Baseline" fill="#CBD3DD" radius={[5, 5, 0, 0]} maxBarSize={18} />
-          <Bar dataKey="Recommended" fill="#007F73" radius={[5, 5, 0, 0]} maxBarSize={18} />
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="h-[248px] w-full min-w-0 flex flex-col">
+      <div className="flex-1 min-h-0 grid grid-cols-12 gap-2">
+        <div className="col-span-5 h-full min-w-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={timeData} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barGap={4}>
+              <CartesianGrid vertical={false} stroke="rgba(22,24,29,0.07)" strokeDasharray="2 6" />
+              <XAxis dataKey="metric" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} />
+              <YAxis
+                tick={AXIS_TICK}
+                tickLine={false}
+                axisLine={false}
+                width={32}
+                tickFormatter={(v) => `${v}s`}
+              />
+              <Tooltip
+                cursor={{ fill: "rgba(0,127,115,0.06)" }}
+                content={<ChartTooltip suffix="s" />}
+              />
+              <Bar dataKey="Baseline" fill="#CBD3DD" radius={[5, 5, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="Recommended" fill="#007F73" radius={[5, 5, 0, 0]} maxBarSize={18} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="col-span-7 h-full min-w-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={vehicleData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }} barGap={4}>
+              <CartesianGrid vertical={false} stroke="rgba(22,24,29,0.07)" strokeDasharray="2 6" />
+              <XAxis dataKey="metric" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} />
+              <YAxis
+                tick={AXIS_TICK}
+                tickLine={false}
+                axisLine={false}
+                width={38}
+                tickFormatter={(v) => `${v}`}
+              />
+              <Tooltip
+                cursor={{ fill: "rgba(0,127,115,0.06)" }}
+                content={<ChartTooltip suffix=" veh" />}
+              />
+              <Bar dataKey="Baseline" fill="#CBD3DD" radius={[5, 5, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="Recommended" fill="#007F73" radius={[5, 5, 0, 0]} maxBarSize={18} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      <ChartLegend
+        payload={[
+          { value: "Baseline", color: "#CBD3DD" },
+          { value: "Recommended", color: "#007F73" },
+        ]}
+      />
     </div>
   );
 }

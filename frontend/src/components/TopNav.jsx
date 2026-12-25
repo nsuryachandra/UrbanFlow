@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, NavLink } from "react-router-dom";
 import { motion } from "motion/react";
-import { Activity, ChartLine, RefreshCw, Sigma } from "lucide-react";
+import { Activity, ChartLine, Sigma } from "lucide-react";
 import { useSimulation } from "../context/SimulationContext";
 import { MOTION_SPRING } from "../lib/motion";
 
@@ -42,22 +42,14 @@ const LINKS = [
 ];
 
 export default function TopNav() {
-  const { backendStatus, backendError, checkHealthAndScenarios, scenarioName, configDirty } =
-    useSimulation();
-
-  const statusTone =
-    backendStatus === "online"
-      ? { dot: "bg-[#22C55E]", text: "Engine ready", color: "text-[#007F73]" }
-      : backendStatus === "checking"
-      ? { dot: "bg-[#F59E0B] animate-pulse", text: "Connecting", color: "text-[#B45309]" }
-      : { dot: "bg-[#EF4444]", text: "Offline", color: "text-[#DC2626]" };
+  const { scenarioName, configDirty } = useSimulation();
 
   return (
     <div className="sticky top-0 z-50 px-3 sm:px-4 pt-3 pb-1">
-      <header className="uf-nav max-w-[1560px] mx-auto h-[58px] px-3 sm:px-4 flex items-center justify-between gap-3">
+      <header className="uf-nav max-w-[1560px] mx-auto h-[58px] px-3 sm:px-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <Link
           to="/"
-          className="flex items-center gap-2.5 shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007F73]"
+          className="justify-self-start flex items-center gap-2.5 shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007F73]"
           aria-label="UrbanFlow home"
         >
           <BrandMark className="w-8 h-8 drop-shadow-[0_4px_10px_rgba(16,24,40,0.22)]" />
@@ -67,7 +59,7 @@ export default function TopNav() {
         </Link>
 
         <nav
-          className="flex items-center gap-0.5 rounded-[13px] bg-[rgba(232,236,241,0.78)] border border-[rgba(22,24,29,0.06)] p-1"
+          className="justify-self-center flex items-center gap-0.5 rounded-[13px] bg-[rgba(232,236,241,0.78)] border border-[rgba(22,24,29,0.06)] p-1"
           aria-label="Primary navigation"
         >
           {LINKS.map((item) => {
@@ -104,10 +96,10 @@ export default function TopNav() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="justify-self-end flex items-center gap-2 shrink-0">
           <div className="hidden lg:flex items-center gap-2 rounded-[11px] bg-white/70 border border-[var(--uf-line)] px-2.5 py-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-[#007F73]" />
-            <span className="text-[11.5px] font-semibold text-[var(--uf-ink)] max-w-[130px] truncate">
+            <span className="text-[11.5px] font-semibold text-[var(--uf-ink)] max-w-[160px] truncate">
               {scenarioName}
             </span>
             {configDirty && (
@@ -116,35 +108,8 @@ export default function TopNav() {
               </span>
             )}
           </div>
-
-          <div
-            className="flex items-center gap-1.5 rounded-[11px] px-2 py-1.5"
-            title={backendError || "Simulation engine status"}
-          >
-            <span className={`w-2 h-2 rounded-full ${statusTone.dot}`} />
-            <span className={`hidden sm:inline text-[11.5px] font-semibold ${statusTone.color}`}>
-              {statusTone.text}
-            </span>
-            {backendStatus === "offline" && (
-              <button
-                type="button"
-                onClick={checkHealthAndScenarios}
-                className="p-1 rounded-md hover:bg-white/70 text-[#DC2626]"
-                aria-label="Retry backend connection"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
         </div>
       </header>
-
-      {backendStatus === "offline" && (
-        <div className="max-w-[1560px] mx-auto mt-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2 text-center text-[12px] font-medium text-[#DC2626]">
-          Simulation engine offline — start FastAPI on port 8000 to run simulations.
-          {backendError ? ` (${backendError})` : ""}
-        </div>
-      )}
     </div>
   );
 }

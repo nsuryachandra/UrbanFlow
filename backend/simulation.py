@@ -481,6 +481,8 @@ def run_simulation(
         "roads": list(ROADS),
         "scenario_id": request.scenario_id,
         "scenario_name": request.scenario_name,
+        "source_mode": request.source_mode,
+        "source_meta": request.source_meta,
         "config": request.model_dump(),
         "matrices": {
             "volumes": volumes.tolist(),

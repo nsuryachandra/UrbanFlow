@@ -217,6 +217,8 @@ def run_timing_optimization(request: OptimizationRequest) -> Dict:
             thresholds=sim_req.thresholds,
             scenario_id=sim_req.scenario_id,
             scenario_name=sim_req.scenario_name,
+            source_mode=sim_req.source_mode,
+            source_meta=sim_req.source_meta,
         )
         res = run_simulation(cand_req, precomputed_arrivals=precomputed, include_timeline=False)
         summ = res["summary"]
@@ -302,6 +304,8 @@ def run_comparison(baseline_req: SimulationRequest, recommended_signal: SignalCo
         thresholds=baseline_req.thresholds,
         scenario_id=baseline_req.scenario_id,
         scenario_name=baseline_req.scenario_name,
+        source_mode=baseline_req.source_mode,
+        source_meta=baseline_req.source_meta,
     )
     recommended_sim = run_simulation(
         rec_req, precomputed_arrivals=precomputed, include_timeline=True
